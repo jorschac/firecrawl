@@ -1,11 +1,19 @@
-import { SearchV2Response, SearchResultType } from "../../lib/entities";
+import type { SearchV2Response, SearchResultType } from "../../lib/entities";
 import { config } from "../../config";
-import { fire_engine_search_v2 } from "./fireEngine-v2";
 import { searxng_search } from "./searxng";
 import { ddgSearch } from "./ddgsearch";
 import { braveSearch } from "./bravesearch";
-import { Logger } from "winston";
-import { UsOnlyUnavailableError } from "../../scraper/scrapeURL/error";
+import type { Logger } from "winston";
+import {
+  SearchModeUnavailableError,
+  UsOnlyUnavailableError,
+} from "../../scraper/scrapeURL/error";
+import { logger as baseLogger } from "../../lib/logger";
+import type { TeamPlanClass } from "../../service/search-providers";
+import type { RequestContext } from "../../service/request-context";
+import { service } from "../../service";
+import type { SearchQuery } from "../../service";
+import { searchWithProvider } from "../../lib/search-metrics";
 
 export async function search({
   query,
@@ -27,6 +35,8 @@ export async function search({
   includeDomains = undefined,
   excludeDomains = undefined,
   usOnly = false,
+  teamPlanClass = undefined,
+  ctx = undefined,
 }: {
   query: string;
   logger: Logger;
@@ -42,38 +52,80 @@ export async function search({
   proxy?: string;
   sleep_interval?: number;
   timeout?: number;
-  type?: SearchResultType | SearchResultType[];
-  enterprise?: ("default" | "anon" | "zdr")[];
-  includeDomains?: string[];
-  excludeDomains?: string[];
+  type?: SearchResultType | Array<SearchResultType>;
+  enterprise?: Array<"default" | "anon" | "zdr">;
+  includeDomains?: Array<string>;
+  excludeDomains?: Array<string>;
   usOnly?: boolean;
+  /** The team's plan class, when the caller knows it. Omitted, nothing is stated. */
+  teamPlanClass?: TeamPlanClass;
+  /** The context the request runs under, when the caller has one. */
+  ctx?: RequestContext;
 }): Promise<SearchV2Response> {
-  // The fallback backends below take no US-only routing.
-  if (usOnly && !config.FIRE_ENGINE_BETA_URL) {
+  const enabledProviders = service.searchProviders.enabled();
+  const usProviders = usOnly
+    ? enabledProviders.filter(provider => provider.supportsUsOnly === true)
+    : enabledProviders;
+
+  if (usOnly && usProviders.length === 0) {
     throw new UsOnlyUnavailableError(
       "Search is not available for teams restricted to US-only processing on this deployment.",
     );
   }
-  try {
-    if (config.FIRE_ENGINE_BETA_URL) {
-      logger.info("Using fire engine search");
-      const results = await fire_engine_search_v2(query, {
-        requestId,
-        numResults: num_results,
-        tbs,
-        filter,
-        lang,
-        country,
-        location,
-        safe,
-        type,
-        enterprise,
-        includeDomains,
-        excludeDomains,
-        usOnly,
-      });
 
-      return results;
+  const needsZdr = enterprise?.includes("zdr") === true;
+  const needsAnon = enterprise?.includes("anon") === true;
+  const providers = usProviders.filter(
+    provider =>
+      (!needsZdr || provider.supportsZdr === true) &&
+      (!needsAnon || provider.supportsAnon === true),
+  );
+
+  if ((needsZdr || needsAnon) && providers.length === 0) {
+    baseLogger.warn(
+      "Search refused: no enabled provider supports the requested modes",
+      {
+        module: "search",
+        method: "search",
+        requestId,
+        modes: [needsZdr && "zdr", needsAnon && "anon"].filter(Boolean),
+        usOnly,
+        enabledProviders: enabledProviders.map(provider => provider.name),
+      },
+    );
+    throw new SearchModeUnavailableError();
+  }
+
+  const searchQuery: SearchQuery = {
+    query,
+    logger,
+    requestId,
+    advanced,
+    numResults: num_results,
+    tbs,
+    filter,
+    lang,
+    country,
+    location,
+    safe,
+    proxy,
+    sleepInterval: sleep_interval,
+    timeout,
+    type,
+    enterprise,
+    includeDomains,
+    excludeDomains,
+    usOnly,
+    teamPlanClass,
+    ctx,
+  };
+
+  try {
+    for (const provider of providers) {
+      const result = await searchWithProvider(provider, searchQuery);
+      if (result !== null) {
+        return result;
+      }
     }
 
     // includeDomains/excludeDomains are enforced on returned URLs only on
@@ -116,7 +168,7 @@ export async function search({
 
     // Fallback to empty response
     return {};
-  } catch (error) {
+  } catch (error: unknown) {
     logger.error(`Error in search function`, { error });
     return {};
   }
