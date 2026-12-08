@@ -483,8 +483,7 @@ const modelCosts: Record<string, { input_cost: number; output_cost: number }> =
       input_cost: 0.55,
       output_cost: 2.19,
     },
-  ],
-]);
+  };
 
 const warnedUnpricedModels = new Set<string>();
 
@@ -498,7 +497,7 @@ function lookupModelCost(model: string): ModelCost | undefined {
   }
 
   for (const id of candidates) {
-    const cost = modelCosts.get(id);
+    const cost = modelCosts[id];
     if (cost) {
       return cost;
     }

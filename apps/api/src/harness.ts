@@ -131,6 +131,7 @@ const NUQ_WORKER_START_PORT = config.NUQ_WORKER_START_PORT;
 const NUQ_WORKER_COUNT = config.NUQ_WORKER_COUNT;
 const NUQ_PREFETCH_WORKER_PORT = NUQ_WORKER_START_PORT + NUQ_WORKER_COUNT;
 const NUQ_RECONCILER_WORKER_PORT = NUQ_PREFETCH_WORKER_PORT + 1;
+const EXTRACT_WORKER_PORT = NUQ_RECONCILER_WORKER_PORT + 1;
 
 // PostgreSQL credentials (with defaults for backward compatibility)
 const POSTGRES_USER = config.POSTGRES_USER;
@@ -976,7 +977,7 @@ async function startServices(command?: Array<string>): Promise<Services> {
     roleEntry && installedService()?.roles.has("index-worker")
       ? execForward(
           "index-worker",
-          `${roleRunner} ${shellEscape(roleEntry)} index-worker`,
+          `${roleCommand("index-worker", "index-worker:production")}`,
           {
             NUQ_REDUCE_NOISE: "true",
             NUQ_POD_NAME: "index-worker",

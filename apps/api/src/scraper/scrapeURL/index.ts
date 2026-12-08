@@ -1097,6 +1097,12 @@ async function scrapeURLLoop(meta: Meta): Promise<ScrapeUrlResponse> {
             break;
           } catch (error: unknown) {
             if (error instanceof WrappedEngineError) {
+              if (error.engine === "x-twitter") {
+                meta.logger.warn("X/Twitter scrape failed fatally.", {
+                  error: error.error,
+                });
+                throw error.error;
+              }
               if (abortsEngineRace(error.error)) {
                 // Another engine or exit doesn't get past it either (the engine
                 // has logged the block); end the scrape the usual way instead of

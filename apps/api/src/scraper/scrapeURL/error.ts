@@ -20,6 +20,17 @@ export class EngineError extends Error {
   }
 }
 
+/** The X/Twitter engine is selected, but this deployment has no xAI key. */
+export class XTwitterConfigurationError extends EngineError {
+  constructor() {
+    super("X/Twitter scraping requires XAI_API_KEY to be configured.");
+  }
+
+  get endsEngineLoop(): boolean {
+    return true;
+  }
+}
+
 /** A route the team's US-only restriction rules out, because no US-based vendor serves it. */
 export class UsOnlyUnavailableError extends TransportableError {
   static readonly codes: ReadonlyArray<ErrorCode> = ["US_ONLY_UNAVAILABLE"];

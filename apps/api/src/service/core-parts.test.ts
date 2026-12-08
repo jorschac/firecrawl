@@ -363,6 +363,7 @@ describe("coreParts", () => {
         pdf: "core",
         playwright: "core",
         wikipedia: "core",
+        "x-twitter": "core",
       },
       engineFeatures: {
         actions: { owner: "core", priority: 20 },

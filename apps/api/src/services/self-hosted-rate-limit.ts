@@ -1,24 +1,12 @@
 import { NextFunction, Request, Response } from "express";
-import { RateLimiterRedis, RateLimiterRes } from "rate-limiter-flexible";
 import { config } from "../config";
-import { isSelfHosted } from "../lib/deployment";
 import { logger } from "../lib/logger";
-import { redisRateLimitClient } from "./rate-limiter";
+import { redisRateLimitClient } from "./redis";
 
-const LIMITER_KEY = "scrape-search-map";
+const LIMITER_KEY = "selfhosted_ssm:scrape-search-map";
 
-let limiter: RateLimiterRedis | null = null;
-
-function getLimiter(): RateLimiterRedis {
-  if (!limiter) {
-    limiter = new RateLimiterRedis({
-      storeClient: redisRateLimitClient,
-      keyPrefix: "selfhosted_ssm",
-      points: config.SELF_HOSTED_RATE_LIMIT_POINTS,
-      duration: config.SELF_HOSTED_RATE_LIMIT_DURATION,
-    });
-  }
-  return limiter;
+function isSelfHosted(): boolean {
+  return process.env.USE_DB_AUTHENTICATION !== "true";
 }
 
 export function formatSelfHostedRateLimitError(
@@ -27,14 +15,6 @@ export function formatSelfHostedRateLimitError(
   const points = config.SELF_HOSTED_RATE_LIMIT_POINTS;
   const duration = config.SELF_HOSTED_RATE_LIMIT_DURATION;
   return `自托管限流：scrape、search、map 合计每 ${duration} 秒最多 ${points} 次。请在 ${retryAfterSeconds} 秒后再试。`;
-}
-
-export const selfHostedRateLimit = {
-  consume: () => getLimiter().consume(LIMITER_KEY, 1),
-};
-
-function isRateLimiterRes(err: unknown): err is RateLimiterRes {
-  return err instanceof RateLimiterRes;
 }
 
 export async function selfHostedScrapeSearchMapRateLimit(
@@ -47,20 +27,22 @@ export async function selfHostedScrapeSearchMapRateLimit(
     return;
   }
 
+  const points = config.SELF_HOSTED_RATE_LIMIT_POINTS;
+  const duration = config.SELF_HOSTED_RATE_LIMIT_DURATION;
+
   try {
-    await selfHostedRateLimit.consume();
-    next();
-  } catch (err) {
-    if (isRateLimiterRes(err)) {
-      const retryAfterSeconds = Math.max(
-        1,
-        Math.ceil(err.msBeforeNext / 1000),
-      );
+    const count = await redisRateLimitClient.incr(LIMITER_KEY);
+    if (count === 1) {
+      await redisRateLimitClient.expire(LIMITER_KEY, duration);
+    }
+    if (count > points) {
+      const ttl = await redisRateLimitClient.ttl(LIMITER_KEY);
+      const retryAfterSeconds = Math.max(1, ttl);
       const error = formatSelfHostedRateLimitError(retryAfterSeconds);
       logger.warn("Self-hosted scrape/search/map rate limit exceeded", {
         retryAfterSeconds,
-        points: config.SELF_HOSTED_RATE_LIMIT_POINTS,
-        duration: config.SELF_HOSTED_RATE_LIMIT_DURATION,
+        points,
+        duration,
       });
       res.set("Retry-After", String(retryAfterSeconds));
       res.status(429).json({
@@ -70,7 +52,8 @@ export async function selfHostedScrapeSearchMapRateLimit(
       });
       return;
     }
-
+    next();
+  } catch (err) {
     logger.warn("Self-hosted rate limiter failed open", { err });
     next();
   }

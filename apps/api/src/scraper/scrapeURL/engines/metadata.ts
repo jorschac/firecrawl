@@ -55,6 +55,12 @@ const coreEngineSpecsList = [
     method: "scrapeURLWithWikipedia",
   },
   {
+    name: "x-twitter",
+    quality: 1500,
+    features: {},
+    method: "scrapeURLWithXTwitter",
+  },
+  {
     name: "playwright",
     quality: 20,
     features: {

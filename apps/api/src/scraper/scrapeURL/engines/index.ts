@@ -14,6 +14,11 @@ import {
   wikipediaMaxReasonableTime,
   isWikimediaUrl,
 } from "./wikipedia";
+import {
+  scrapeURLWithXTwitter,
+  xTwitterMaxReasonableTime,
+} from "./x-twitter";
+import { isXTwitterUrl } from "./x-twitter/url";
 import { hasFormatOfType } from "../../../lib/format-utils";
 import type { PdfMetadata } from "./pdf/types";
 import { AgentIndexOnlyError, NoCachedDataError } from "../error";
@@ -87,6 +92,12 @@ const coreEngineRuntime: Record<
       config.WIKIPEDIA_ENTERPRISE_PASSWORD !== "",
     scrape: scrapeURLWithWikipedia,
     maxReasonableTime: wikipediaMaxReasonableTime,
+  },
+  "x-twitter": {
+    enabled: () =>
+      config.XAI_API_KEY !== undefined && config.XAI_API_KEY !== "",
+    scrape: scrapeURLWithXTwitter,
+    maxReasonableTime: xTwitterMaxReasonableTime,
   },
   playwright: {
     enabled: () =>
@@ -350,6 +361,17 @@ async function selectFallbackList(
     const wikiIndex = _engines.indexOf("wikipedia");
     if (wikiIndex !== -1) {
       _engines.splice(wikiIndex, 1);
+    }
+  }
+
+  const targetUrl = meta.rewrittenUrl ?? meta.url;
+  if (isXTwitterUrl(targetUrl) && _engines.includes("x-twitter")) {
+    _engines.length = 0;
+    _engines.push("x-twitter");
+  } else if (!isXTwitterUrl(targetUrl)) {
+    const xTwitterIndex = _engines.indexOf("x-twitter");
+    if (xTwitterIndex !== -1) {
+      _engines.splice(xTwitterIndex, 1);
     }
   }
 

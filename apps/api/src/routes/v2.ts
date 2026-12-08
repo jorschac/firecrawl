@@ -31,6 +31,9 @@ import {
   authMiddleware as sharedAuthMiddleware,
   checkCreditsMiddleware,
   restrictedOptionsCountryCheck,
+  blocklistMiddleware,
+  blocklistMiddleware as scrapeBlocklistMiddleware,
+  countryCheck,
   idempotencyMiddleware,
   requestTimingMiddleware,
   wrap,
@@ -38,6 +41,8 @@ import {
   validateJobIdParam,
 } from "./shared";
 import { selfHostedScrapeSearchMapRateLimit } from "../services/self-hosted-rate-limit";
+
+const SEARCH_CREDITS_FEATURE_ID = "search_credits";
 import { queueStatusController } from "../controllers/v2/queue-status";
 import type { RequestWithAuth } from "../controllers/v2/types";
 import { openRequest, resolveRequestContext, service } from "../service";

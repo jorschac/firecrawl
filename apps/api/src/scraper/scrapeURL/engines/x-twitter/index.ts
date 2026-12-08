@@ -13,7 +13,6 @@ import {
   UsOnlyUnavailableError,
   XTwitterConfigurationError,
 } from "../../error";
-import { isUsOnly } from "../../../../lib/us-only";
 import { safeMarkdownToHtml } from "../pdf/markdownToHtml";
 import { calculateCost } from "../../transformers/llmExtract";
 import {
@@ -26,7 +25,7 @@ import {
 export { isXTwitterUrl };
 
 const XAI_RESPONSES_MODEL = "grok-4.6";
-const XAI_REASONING_EFFORT = "high" as const;
+const XAI_REASONING_EFFORT = "low" as const;
 
 function xTwitterTelemetry(functionId: string, meta: Meta) {
   return {
@@ -48,7 +47,7 @@ function recordGrokCost(
   {
     totalUsage,
     steps,
-  }: Pick<GenerateTextResult<any, any>, "totalUsage" | "steps">,
+  }: Pick<GenerateTextResult<any, any, any>, "totalUsage" | "steps">,
 ) {
   const inputTokens = totalUsage.inputTokens ?? 0;
   const outputTokens = totalUsage.outputTokens ?? 0;
@@ -252,12 +251,6 @@ export async function scrapeURLWithXTwitter(
   if (!xUrl) {
     throw new EngineError(
       `URL is not a supported X/Twitter URL: ${urlToScrape}`,
-    );
-  }
-
-  if (isUsOnly(meta.internalOptions.teamFlags ?? undefined)) {
-    throw new UsOnlyUnavailableError(
-      "X/Twitter scraping is not available for teams restricted to US-only processing.",
     );
   }
 

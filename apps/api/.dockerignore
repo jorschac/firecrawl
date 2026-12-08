@@ -6,3 +6,7 @@ native/index.js
 native/index.d.ts
 .env
 *.csv
+# Finder/merge duplicates ("file 2.ts"). Cargo treats "crates/* 2" as a workspace member.
+**/* 2
+**/* 2.*
+**/* 2/**

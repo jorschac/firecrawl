@@ -16,6 +16,7 @@ import type { EngineScrapeResult } from "../scraper/scrapeURL/engines";
  */
 export interface Engines {
   wikipedia: true;
+  "x-twitter": true;
   playwright: true;
   fetch: true;
   pdf: true;

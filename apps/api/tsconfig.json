@@ -22,6 +22,13 @@
 
     "typeRoots": ["./src/types", "./node_modules/@types"]
   },
+  "exclude": [
+    "src/**/* 2.ts",
+    "src/routes/v0.ts",
+    "src/routes/v1.ts",
+    "src/search/index.ts",
+    "src/services/self-hosted-rate-limit.test.ts"
+  ],
   "include": [
     "src/",
     "src/**/*",

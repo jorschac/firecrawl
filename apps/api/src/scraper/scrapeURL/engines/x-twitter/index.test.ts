@@ -111,7 +111,7 @@ describe("x-twitter engine X Search requests", () => {
       expect.objectContaining({ id: "xai.x_search", args: {} }),
     ]);
     expect(calls[0].providerOptions).toMatchObject({
-      xai: { reasoningEffort: "high" },
+      xai: { reasoningEffort: "low" },
     });
     const prompt = promptText(calls[0]);
     expect(prompt).toContain(
@@ -203,7 +203,7 @@ describe("x-twitter engine X Search requests", () => {
       }),
     ]);
     expect(calls[0].providerOptions).toMatchObject({
-      xai: { reasoningEffort: "high" },
+      xai: { reasoningEffort: "low" },
     });
   });
 });
