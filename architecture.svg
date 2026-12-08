@@ -1,0 +1,333 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1480 1000" width="1480" height="1000" role="img" aria-label="Firecrawl 本机自托管运行架构图">
+  <defs>
+    <style>
+      .font { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+      .title { font-size: 23px; font-weight: 700; fill: #0f172a; }
+      .subtitle { font-size: 12.5px; fill: #475569; }
+      .zone-label { font-size: 13px; font-weight: 700; letter-spacing: 0.2px; }
+      .card-title { font-size: 14px; font-weight: 700; fill: #0f172a; }
+      .card-sub { font-size: 11px; font-weight: 600; }
+      .sub-title { font-size: 12px; font-weight: 700; fill: #1e293b; }
+      .body { font-size: 11.2px; fill: #334155; }
+      .muted { font-size: 10.5px; fill: #64748b; }
+      .badge-text { font-size: 10.5px; font-weight: 600; }
+      .edge-label { font-size: 10.5px; font-weight: 600; fill: #334155; }
+    </style>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.2 L 8.5 5 L 0 8.8 z" fill="#2563eb"/>
+    </marker>
+    <marker id="arrow-purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.2 L 8.5 5 L 0 8.8 z" fill="#7c3aed"/>
+    </marker>
+    <marker id="arrow-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.2 L 8.5 5 L 0 8.8 z" fill="#dc2626"/>
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.2 L 8.5 5 L 0 8.8 z" fill="#d97706"/>
+    </marker>
+    <marker id="arrow-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.2 L 8.5 5 L 0 8.8 z" fill="#0d9488"/>
+    </marker>
+  </defs>
+
+  <!-- Canvas background -->
+  <rect x="0" y="0" width="1480" height="1000" fill="#f8fafc"/>
+
+  <!-- Header -->
+  <rect x="0" y="0" width="1480" height="86" fill="#ffffff"/>
+  <line x1="0" y1="86" x2="1480" y2="86" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="28" y="38" class="font title">Firecrawl 本机自托管系统架构（极简同步版 · 3 常驻容器）</text>
+  <text x="28" y="64" class="font subtitle">Colima / Docker Compose · 2 核 / 4 GiB 宿主裁剪 · Obscura 按需拉起，空闲不占内存 · 无队列 / 无 Postgres</text>
+
+  <!-- Top-right summary pills -->
+  <rect x="1032" y="25" width="146" height="34" rx="8" fill="#eff6ff" stroke="#bfdbfe"/>
+  <text x="1105" y="46" text-anchor="middle" class="mono badge-text" fill="#1d4ed8">127.0.0.1:3002</text>
+  <rect x="1188" y="25" width="124" height="34" rx="8" fill="#fef2f2" stroke="#fecaca"/>
+  <text x="1250" y="46" text-anchor="middle" class="font badge-text" fill="#b91c1c">限流 50次/60s</text>
+  <rect x="1322" y="25" width="130" height="34" rx="8" fill="#f5f3ff" stroke="#ddd6fe"/>
+  <text x="1387" y="46" text-anchor="middle" class="font badge-text" fill="#6d28d9">按需 Obscura ≤5</text>
+
+  <!-- ==================== COLUMN 1: CALLERS ==================== -->
+  <rect x="28" y="106" width="224" height="716" rx="14" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+  <text x="44" y="132" class="font zone-label" fill="#475569">调用方（宿主机 macOS）</text>
+
+  <!-- Hermes Agent card -->
+  <rect x="44" y="172" width="192" height="296" rx="10" fill="#f0fdf4" stroke="#86efac" stroke-width="1.4"/>
+  <text x="56" y="198" class="font card-title">Hermes Agent</text>
+  <text x="56" y="216" class="mono card-sub" fill="#15803d">FIRECRAWL_API_URL=:3002</text>
+  <line x1="56" y1="228" x2="224" y2="228" stroke="#bbf7d0"/>
+  <text x="56" y="248" class="font sub-title">主要职责</text>
+  <text x="56" y="268" class="font body">• web_search 搜索入口</text>
+  <text x="66" y="286" class="mono muted">POST /v2/search</text>
+  <text x="56" y="310" class="font body">• web_extract 网页正文</text>
+  <text x="66" y="328" class="mono muted">逐条 POST /v2/scrape</text>
+  <text x="56" y="352" class="font body">• 认证：无 Key 直连</text>
+  <text x="56" y="372" class="font body">• 失败时触发 keyless</text>
+  <text x="66" y="390" class="font body">搜索救援环</text>
+  <rect x="56" y="410" width="168" height="44" rx="6" fill="#dcfce7"/>
+  <text x="66" y="428" class="font muted" fill="#166534">多 URL 时由 Hermes 本地</text>
+  <text x="66" y="444" class="font muted" fill="#166534">循环调用同步 scrape</text>
+
+  <!-- CLI / Scripts card -->
+  <rect x="44" y="490" width="192" height="162" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>
+  <text x="56" y="515" class="font card-title">本机脚本 / curl</text>
+  <text x="56" y="533" class="mono card-sub" fill="#475569">HTTP 同步直连</text>
+  <line x1="56" y1="544" x2="224" y2="544" stroke="#e2e8f0"/>
+  <text x="56" y="564" class="mono muted">GET  /v0/health/readiness</text>
+  <text x="56" y="586" class="mono muted">POST /v2/scrape (含 v1)</text>
+  <text x="56" y="608" class="mono muted">POST /v2/search (含 v1)</text>
+  <text x="56" y="630" class="mono muted">POST /v2/map</text>
+
+  <!-- Trace tool card -->
+  <rect x="44" y="674" width="192" height="130" rx="10" fill="#fffbeb" stroke="#fde68a" stroke-width="1.2" stroke-dasharray="5 3"/>
+  <text x="56" y="699" class="font card-title">日志跟踪（按需启停）</text>
+  <text x="56" y="717" class="mono card-sub" fill="#b45309">scripts/firecrawl-trace.mjs</text>
+  <line x1="56" y1="728" x2="224" y2="728" stroke="#fef3c7"/>
+  <text x="56" y="748" class="font body">• 订阅 Docker Socket 日志</text>
+  <text x="56" y="768" class="font body">• 落盘 raw.log 与</text>
+  <text x="66" y="786" class="mono muted">events.jsonl 索引</text>
+
+  <!-- ==================== COLUMN 2: DOCKER BACKEND ==================== -->
+  <rect x="284" y="106" width="692" height="716" rx="14" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1.4" stroke-dasharray="7 4"/>
+  <text x="304" y="132" class="font zone-label" fill="#1e293b">Docker Compose 网络：firecrawl_backend（运行中 5 个容器 · 均配 restart: unless-stopped）</text>
+
+  <!-- Container 1: firecrawl-api-1 -->
+  <rect x="304" y="172" width="352" height="444" rx="12" fill="#ffffff" stroke="#3b82f6" stroke-width="1.8"/>
+  <rect x="304" y="172" width="352" height="50" rx="12" fill="#eff6ff"/>
+  <rect x="304" y="210" width="352" height="12" fill="#eff6ff"/>
+  <line x1="304" y1="222" x2="656" y2="222" stroke="#bfdbfe"/>
+  <text x="318" y="194" class="mono card-title" fill="#1d4ed8">firecrawl-api-1</text>
+  <text x="642" y="194" text-anchor="end" class="mono badge-text" fill="#2563eb">1.0 CPU · 768 MiB</text>
+  <text x="318" y="213" class="mono muted">node dist/src/index.js · 单进程 · 堆 512m · 实测 ~350m</text>
+
+  <!-- Sub-module 1.1: Gateway & Rate Limit -->
+  <rect x="318" y="236" width="324" height="78" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="330" y="256" class="font sub-title">1. HTTP 网关与自托管限流中间件</text>
+  <text x="330" y="275" class="font body">• 监听 :3002，关闭 DB Auth（免 API Key）</text>
+  <text x="330" y="293" class="font body">• scrape / search / map 合计 50 次/60s，超限 429</text>
+
+  <!-- Sub-module 1.2: Search Router -->
+  <rect x="318" y="326" width="324" height="78" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="330" y="346" class="font sub-title">2. 搜索路由（bravesearch.ts）</text>
+  <text x="330" y="365" class="font body">• 配 BRAVE_SEARCH_API_KEY → 走 Brave Web Search</text>
+  <text x="330" y="383" class="font body">• 参数映射（tbs/lang/country）+ 解码；空 Key 回退 DDG</text>
+
+  <!-- Sub-module 1.3: Scrape Engine Waterfall -->
+  <rect x="318" y="416" width="324" height="86" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="330" y="436" class="font sub-title">3. 抓取引擎瀑布流（scrapeURL · noq 直通）</text>
+  <text x="330" y="455" class="font body">• 优先 Playwright；30s 超时或失败退回 Direct Fetch</text>
+  <text x="330" y="473" class="font body">• HTML &gt; 300KB 跳过中间预转；PDF/文档走专用解析</text>
+  <text x="330" y="491" class="font body">• /v2/map 复用站点 sitemap 与链接提取</text>
+
+  <!-- Sub-module 1.4: Markdown Pipeline -->
+  <rect x="318" y="514" width="324" height="88" rx="8" fill="#f0f9ff" stroke="#7dd3fc"/>
+  <text x="330" y="534" class="font sub-title">4. HTML → Markdown 转换管线</text>
+  <text x="330" y="553" class="font body">• Go 原生库 libhtml-to-markdown.so（非 V8 堆建 DOM）</text>
+  <text x="330" y="571" class="font body">• HTML 超 1.5MB 先按标签边界（&gt;）截断再转防 OOM</text>
+  <text x="330" y="589" class="font body">• 正文清洗 + 提取 metadata / links（firecrawl-rs）</text>
+
+  <!-- Container 2: firecrawl-redis-1 -->
+  <rect x="304" y="646" width="352" height="158" rx="12" fill="#ffffff" stroke="#ef4444" stroke-width="1.6"/>
+  <rect x="304" y="646" width="352" height="46" rx="12" fill="#fef2f2"/>
+  <rect x="304" y="680" width="352" height="12" fill="#fef2f2"/>
+  <line x1="304" y1="692" x2="656" y2="692" stroke="#fecaca"/>
+  <text x="318" y="667" class="mono card-title" fill="#b91c1c">firecrawl-redis-1</text>
+  <text x="642" y="667" text-anchor="end" class="mono badge-text" fill="#dc2626">48 MiB (max 32m)</text>
+  <text x="318" y="684" class="mono muted">redis:alpine :6379 · 无持久化 (--save "") · 实测 ~32m</text>
+  <text x="318" y="714" class="font sub-title">模块职责</text>
+  <text x="318" y="734" class="font body">• 自托管限流账本（selfhosted_ssm：60 秒 50 次计数）</text>
+  <text x="318" y="754" class="font body">• scrape 并发锁、临时运行态与短生命周期缓存</text>
+  <text x="318" y="774" class="font body">• 纯内存模式，重启清空，不占磁盘与快照开销</text>
+
+  <!-- Container 3: firecrawl-playwright-service-1 -->
+  <rect x="694" y="172" width="264" height="252" rx="12" fill="#ffffff" stroke="#8b5cf6" stroke-width="1.8"/>
+  <rect x="694" y="172" width="264" height="50" rx="12" fill="#f5f3ff"/>
+  <rect x="694" y="210" width="264" height="12" fill="#f5f3ff"/>
+  <line x1="694" y1="222" x2="958" y2="222" stroke="#ddd6fe"/>
+  <text x="706" y="194" class="mono card-title" fill="#6d28d9">playwright-service</text>
+  <text x="946" y="194" text-anchor="end" class="mono badge-text" fill="#7c3aed">0.5C·288m</text>
+  <text x="706" y="213" class="mono muted">:3000 · 无 Chromium · 实测 ~216m</text>
+  <text x="706" y="242" class="font sub-title">浏览器认领与拉起</text>
+  <text x="706" y="262" class="font body">• 内存队列，同时最多认领 5 笔</text>
+  <text x="706" y="282" class="font body">• 认领后经 Docker 拉起一只 Obscura</text>
+  <text x="706" y="302" class="font body">• 该笔抓取返回后 stop 并删除容器</text>
+  <text x="706" y="322" class="font body">• 第 6 笔起留在队列里等槽</text>
+  <text x="706" y="342" class="font body">• 关闭保护：page.close() 超 5s 丢弃</text>
+  <text x="716" y="360" class="font body">坏连接，仍会回收容器并释放槽</text>
+  <text x="706" y="382" class="font body">• SSRF 防护 + 广告域名过滤 +</text>
+  <text x="716" y="400" class="font body">/health 只报正在跑的实例，不预热</text>
+
+  <!-- Container 4: firecrawl-obscura-1 -->
+  <rect x="694" y="472" width="264" height="150" rx="12" fill="#ffffff" stroke="#0d9488" stroke-width="1.6"/>
+  <rect x="694" y="472" width="264" height="46" rx="12" fill="#f0fdfa"/>
+  <rect x="694" y="506" width="264" height="12" fill="#f0fdfa"/>
+  <line x1="694" y1="518" x2="958" y2="518" stroke="#99f6e4"/>
+  <text x="706" y="493" class="mono card-title" fill="#0f766e">按需 Obscura</text>
+  <text x="946" y="493" text-anchor="end" class="mono badge-text" fill="#0d9488">≤5 · 各 0.5C/200m</text>
+  <text x="706" y="510" class="mono muted">无常驻 · CDP :9222 · --stealth</text>
+  <text x="706" y="538" class="font body">• 每笔浏览器抓取一只新容器</text>
+  <text x="706" y="558" class="font body">• 一次只渲染 1 页，用完即删</text>
+  <text x="706" y="576" class="font body">• 空闲时 0 只，内存为 0</text>
+  <text x="706" y="596" class="font body">• 拉起到 CDP 可连约 0.2 秒</text>
+  <text x="706" y="613" class="font body">• 五只同时拉起约 0.5 秒</text>
+
+  <!-- Container 5: firecrawl-obscura-2-1 -->
+  <rect x="694" y="654" width="264" height="150" rx="12" fill="#ffffff" stroke="#0d9488" stroke-width="1.6"/>
+  <rect x="694" y="654" width="264" height="46" rx="12" fill="#f0fdfa"/>
+  <rect x="694" y="688" width="264" height="12" fill="#f0fdfa"/>
+  <line x1="694" y1="700" x2="958" y2="700" stroke="#99f6e4"/>
+  <text x="706" y="675" class="mono card-title" fill="#0f766e">用完即回收</text>
+  <text x="946" y="675" text-anchor="end" class="mono badge-text" fill="#0d9488">空闲 0 MiB</text>
+  <text x="706" y="692" class="mono muted">stop + rm · 约 0.1 秒</text>
+  <text x="706" y="720" class="font body">• 结果返回后关掉这只容器</text>
+  <text x="706" y="740" class="font body">• 进程崩溃留下的容器，Playwright</text>
+  <text x="716" y="758" class="font body">启动时按标签清掉</text>
+  <text x="706" y="778" class="font body">• 维基加载时单只约 23→134MiB</text>
+  <text x="706" y="795" class="font body">• --proxy + --allow-private-network</text>
+
+  <!-- ==================== COLUMN 3: HOST PROXY ==================== -->
+  <rect x="1008" y="106" width="166" height="716" rx="14" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.5"/>
+  <text x="1091" y="132" text-anchor="middle" class="font zone-label" fill="#b45309">宿主机出网代理</text>
+
+  <rect x="1022" y="172" width="138" height="632" rx="10" fill="#ffffff" stroke="#fcd34d" stroke-width="1.3"/>
+  <text x="1091" y="204" text-anchor="middle" class="font card-title">Clash 代理</text>
+  <text x="1091" y="224" text-anchor="middle" class="mono card-sub" fill="#d97706">host.docker.internal</text>
+  <text x="1091" y="242" text-anchor="middle" class="mono card-sub" fill="#d97706">:7897</text>
+  <line x1="1036" y1="258" x2="1146" y2="258" stroke="#fde68a"/>
+
+  <text x="1034" y="288" class="font sub-title">统一出网职责</text>
+  <text x="1034" y="312" class="font body">1. API 直出流量</text>
+  <text x="1044" y="330" class="font muted">• Brave / DDG 搜索</text>
+  <text x="1044" y="348" class="font muted">• Direct Fetch 回退</text>
+  <text x="1044" y="366" class="font muted">• OpenAI 兼容 LLM</text>
+
+  <text x="1034" y="406" class="font body">2. 浏览器出网</text>
+  <text x="1044" y="424" class="font muted">• 按需 Obscura 渲染</text>
+  <text x="1044" y="442" class="font muted">• 最多 5 只同时出网</text>
+
+  <line x1="1036" y1="468" x2="1146" y2="468" stroke="#fde68a"/>
+  <text x="1034" y="494" class="font sub-title">关键环境变量</text>
+  <text x="1034" y="516" class="mono muted">PROXY_SERVER</text>
+  <text x="1034" y="534" class="mono muted">HTTP(S)_PROXY</text>
+  <text x="1034" y="552" class="mono muted">NODE_USE_ENV_PROXY</text>
+  <text x="1034" y="576" class="font body">内部容器互访通过</text>
+  <text x="1034" y="594" class="mono muted">NO_PROXY</text>
+  <text x="1034" y="612" class="font body">直连，不绕代理</text>
+
+  <rect x="1032" y="670" width="118" height="114" rx="8" fill="#fef3c7"/>
+  <text x="1042" y="692" class="font sub-title" fill="#92400e">依赖提醒</text>
+  <text x="1042" y="712" class="font muted" fill="#92400e">所有外网搜索与</text>
+  <text x="1042" y="730" class="font muted" fill="#92400e">网页抓取均依赖</text>
+  <text x="1042" y="748" class="font muted" fill="#92400e">宿主机 Clash</text>
+  <text x="1042" y="766" class="font muted" fill="#92400e">7897 端口在线</text>
+
+  <!-- ==================== COLUMN 4: EXTERNAL SERVICES ==================== -->
+  <rect x="1208" y="106" width="244" height="716" rx="14" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+  <text x="1224" y="132" class="font zone-label" fill="#475569">外部网络（Internet）</text>
+
+  <!-- Brave Search API -->
+  <rect x="1224" y="172" width="212" height="186" rx="10" fill="#fff7ed" stroke="#fdba74" stroke-width="1.4"/>
+  <text x="1238" y="198" class="font card-title">Brave Search API</text>
+  <text x="1238" y="216" class="mono card-sub" fill="#c2410c">/res/v1/web/search</text>
+  <line x1="1238" y1="228" x2="1422" y2="228" stroke="#fed7aa"/>
+  <text x="1238" y="248" class="font body">• 独立索引，50 QPS</text>
+  <text x="1238" y="268" class="font body">• $5 / 1,000 次预付额度</text>
+  <text x="1238" y="288" class="font body">• limit ≤ 10 单次仅 1 请求</text>
+  <text x="1238" y="310" class="font muted">Key 留空时自动回退</text>
+  <text x="1238" y="328" class="font muted">DuckDuckGo HTML 搜索</text>
+
+  <!-- Target Websites -->
+  <rect x="1224" y="386" width="212" height="222" rx="10" fill="#f0f9ff" stroke="#7dd3fc" stroke-width="1.4"/>
+  <text x="1238" y="412" class="font card-title">目标网页 / 数据源</text>
+  <text x="1238" y="430" class="mono card-sub" fill="#0369a1">HTTPS 公开站点与接口</text>
+  <line x1="1238" y1="442" x2="1422" y2="442" stroke="#bae6fd"/>
+  <text x="1238" y="462" class="font body">• 财经新闻 / 公告 / SEC</text>
+  <text x="1238" y="482" class="font body">• 文档站 / 公开行情接口</text>
+  <text x="1238" y="506" class="font sub-title">已知边界</text>
+  <text x="1238" y="526" class="font muted">• Cloudflare / 强 JS 盾</text>
+  <text x="1248" y="544" class="font muted">（Reuters / WSJ / 部分 IR）</text>
+  <text x="1248" y="562" class="font muted">无云端隐身代理可绕过，</text>
+  <text x="1248" y="580" class="font muted">需交由 Hermes 浏览器处理</text>
+
+  <!-- OpenAI Compatible LLM -->
+  <rect x="1224" y="636" width="212" height="168" rx="10" fill="#faf5ff" stroke="#d8b4fe" stroke-width="1.3"/>
+  <text x="1238" y="662" class="font card-title">OpenAI 兼容接口</text>
+  <text x="1238" y="680" class="mono card-sub" fill="#7e22ce">opencode.ai/zen/go/v1</text>
+  <line x1="1238" y1="692" x2="1422" y2="692" stroke="#e9d5ff"/>
+  <text x="1238" y="712" class="font body">• 模型：hy3（可选按需）</text>
+  <text x="1238" y="732" class="font body">• 供 scrape 的 json 格式</text>
+  <text x="1248" y="750" class="font body">结构化抽取调用</text>
+  <text x="1238" y="774" class="font muted">注：不提供 /v2/agent</text>
+
+  <!-- ==================== CONNECTIONS ==================== -->
+  <!-- Caller -> API -->
+  <path d="M 236 274 L 302 274" fill="none" stroke="#2563eb" stroke-width="2.2" marker-end="url(#arrow-blue)"/>
+  <rect x="242" y="252" width="54" height="18" rx="4" fill="#eff6ff"/>
+  <text x="269" y="265" text-anchor="middle" class="mono edge-label" fill="#1d4ed8">:3002</text>
+
+  <path d="M 236 566 L 268 566 L 268 288 L 302 288" fill="none" stroke="#2563eb" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arrow-blue)"/>
+
+  <!-- API <-> Redis -->
+  <path d="M 480 616 L 480 644" fill="none" stroke="#dc2626" stroke-width="2" marker-start="url(#arrow-red)" marker-end="url(#arrow-red)"/>
+  <rect x="490" y="621" width="146" height="19" rx="4" fill="#fef2f2"/>
+  <text x="563" y="634" text-anchor="middle" class="font edge-label" fill="#b91c1c">限流计数 · 并发锁 (:6379)</text>
+
+  <!-- API -> Playwright -->
+  <path d="M 656 306 L 692 306" fill="none" stroke="#7c3aed" stroke-width="2.2" marker-end="url(#arrow-purple)"/>
+  <rect x="657" y="280" width="35" height="18" rx="4" fill="#f5f3ff"/>
+  <text x="674" y="293" text-anchor="middle" class="mono edge-label" fill="#6d28d9">:3000</text>
+
+  <!-- Playwright -> Obscura 1 & 2 -->
+  <path d="M 790 424 L 790 470" fill="none" stroke="#0d9488" stroke-width="2" marker-end="url(#arrow-teal)"/>
+  <rect x="798" y="437" width="96" height="19" rx="4" fill="#f0fdfa"/>
+  <text x="846" y="450" text-anchor="middle" class="mono edge-label" fill="#0f766e">CDP :9222 #1</text>
+
+  <path d="M 936 424 L 936 450 L 966 450 L 966 676 L 960 676" fill="none" stroke="#0d9488" stroke-width="2" marker-end="url(#arrow-teal)"/>
+  <rect x="908" y="437" width="52" height="19" rx="4" fill="#f0fdfa"/>
+  <text x="934" y="450" text-anchor="middle" class="mono edge-label" fill="#0f766e">CDP #2</text>
+
+  <!-- API -> Clash (clean lane y=154 below zone label y=132 and above cards y=172) -->
+  <path d="M 550 172 L 550 154 L 990 154 L 990 306 L 1020 306" fill="none" stroke="#d97706" stroke-width="2" marker-end="url(#arrow-amber)"/>
+  <rect x="688" y="144" width="236" height="19" rx="4" fill="#fffbeb" stroke="#fde68a" stroke-width="0.8"/>
+  <text x="806" y="157" text-anchor="middle" class="font edge-label" fill="#b45309">Brave / Direct Fetch / LLM（直出代理）</text>
+
+  <!-- Obscura 1 & 2 -> Clash -->
+  <path d="M 958 548 L 1020 548" fill="none" stroke="#0d9488" stroke-width="2" marker-end="url(#arrow-teal)"/>
+  <path d="M 958 728 L 990 728 L 990 564 L 1020 564" fill="none" stroke="#0d9488" stroke-width="2" marker-end="url(#arrow-teal)"/>
+  <rect x="963" y="526" width="52" height="18" rx="4" fill="#f0fdfa"/>
+  <text x="989" y="539" text-anchor="middle" class="mono edge-label" fill="#0f766e">:7897</text>
+
+  <!-- Clash -> External services -->
+  <path d="M 1160 264 L 1222 264" fill="none" stroke="#d97706" stroke-width="2" marker-end="url(#arrow-amber)"/>
+  <path d="M 1160 496 L 1222 496" fill="none" stroke="#0d9488" stroke-width="2" marker-end="url(#arrow-teal)"/>
+  <path d="M 1160 718 L 1222 718" fill="none" stroke="#7c3aed" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#arrow-purple)"/>
+
+  <!-- ==================== BOTTOM PANEL: REMOVED COMPONENTS ==================== -->
+  <rect x="28" y="842" width="1424" height="134" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+  <rect x="28" y="842" width="1424" height="34" rx="12" fill="#f1f5f9"/>
+  <rect x="28" y="864" width="1424" height="12" fill="#f1f5f9"/>
+  <line x1="28" y1="876" x2="1452" y2="876" stroke="#e2e8f0"/>
+  <text x="46" y="864" class="font zone-label" fill="#334155">已裁剪模块与资源收益（相对官方自托管栈 &amp; 上一版含队列栈，共释放 ~1.3 GiB 常驻内存）</text>
+
+  <!-- 3 columns inside bottom panel -->
+  <text x="46" y="900" class="font sub-title">1. 已移除的队列与数据库层</text>
+  <text x="46" y="920" class="font body">• harness.js + 4 个异步队列 Worker（queue-worker / nuq-worker / nuq-prefetch / nuq-reconciler）→ 省 ~1.0 GiB</text>
+  <text x="46" y="940" class="font body">• nuq-postgres（省 ~160 MiB）、extract-worker、RabbitMQ、FoundationDB</text>
+  <text x="46" y="960" class="font muted">同步 /v2/scrape、/v2/search、/v2/map 全程在 api 单进程直通完成，不经过队列</text>
+
+  <line x1="650" y1="888" x2="650" y2="964" stroke="#e2e8f0"/>
+
+  <text x="670" y="900" class="font sub-title">2. 已移除的浏览器与云能力</text>
+  <text x="670" y="920" class="font body">• 常驻 Obscura 已去掉；浏览器改为认领时拉起、返回后删除</text>
+  <text x="670" y="940" class="font body">• 无 Firecrawl Cloud / fire-engine（无截图、actions、Interact、隐身住宅代理）</text>
+  <text x="670" y="960" class="font muted">不可用接口：/v2/crawl、/v2/batch/scrape、/v2/extract、/v2/agent</text>
+
+  <line x1="1152" y1="888" x2="1152" y2="964" stroke="#e2e8f0"/>
+
+  <text x="1172" y="900" class="font sub-title">3. 常驻内存不含 Obscura</text>
+  <text x="1172" y="920" class="mono body">api + playwright + redis 常驻</text>
+  <text x="1172" y="938" class="mono body">Obscura 空闲 0，忙时每只 ≤200m</text>
+  <text x="1172" y="956" class="mono body">同时上限 5 只</text>
+</svg>

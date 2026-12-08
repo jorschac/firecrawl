@@ -16,7 +16,7 @@ beforeAll(async () => {
 // X/Twitter scrapes go through xAI's X Search, which bills per profile and
 // post fetched.
 describe("X/Twitter profile scrape", () => {
-  concurrentIf(TEST_PRODUCTION && HAS_XAI && HAS_JOB_LOG)(
+  concurrentIf(HAS_XAI)(
     "returns the profile and its latest posts from a single profile lookup",
     async () => {
       const response = await scrape(
@@ -27,6 +27,32 @@ describe("X/Twitter profile scrape", () => {
       expect(response.markdown).toMatch(/^# .+ \(@NASA\)$/im);
       expect(response.markdown).toContain("## Latest Posts");
       expect(response.markdown).toContain("### 1. Post");
+      expect(response.metadata.postprocessorsUsed).toContain("x-twitter");
+
+      const postUrl = response.markdown?.match(
+        /https:\/\/(?:x|twitter)\.com\/NASA\/status\/\d{5,}/,
+      )?.[0];
+      expect(postUrl).toBeTruthy();
+
+      const post = await scrape(
+        { url: postUrl!, timeout: scrapeTimeout },
+        identity,
+      );
+      expect(post.markdown).toMatch(/^# Post by @/m);
+      expect(post.markdown).toContain("## Post");
+      expect(post.markdown).toContain(postUrl!.split("/").pop()!);
+      expect(post.metadata.postprocessorsUsed).toContain("x-twitter");
+    },
+    scrapeTimeout * 2 + 30000,
+  );
+
+  concurrentIf(TEST_PRODUCTION && HAS_XAI && HAS_JOB_LOG)(
+    "records one profile lookup in cost tracking",
+    async () => {
+      const response = await scrape(
+        { url: "https://x.com/NASA", timeout: scrapeTimeout },
+        identity,
+      );
 
       const calls = await getCostTrackingCalls(response.metadata.scrapeId!);
       const profileCalls = calls.filter(
@@ -34,11 +60,12 @@ describe("X/Twitter profile scrape", () => {
       );
       expect(profileCalls).toHaveLength(1);
       expect(profileCalls[0].metadata.xSearchProfiles).toBeLessThanOrEqual(1);
+      expect(profileCalls[0].model).toBe("grok-4.6");
     },
-    scrapeTimeout + 15000,
+    scrapeTimeout + 30000,
   );
 
-  concurrentIf(TEST_PRODUCTION && HAS_XAI)(
+  concurrentIf(HAS_XAI)(
     "does not substitute another account for a nonexistent handle",
     async () => {
       // Letters and digits only, so the handle survives markdown escaping.
@@ -56,6 +83,6 @@ describe("X/Twitter profile scrape", () => {
       );
       expect(response.markdown).not.toContain("### 1. Post");
     },
-    scrapeTimeout + 15000,
+    scrapeTimeout + 30000,
   );
 });

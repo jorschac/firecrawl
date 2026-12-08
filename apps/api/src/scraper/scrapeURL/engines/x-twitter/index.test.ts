@@ -110,6 +110,9 @@ describe("x-twitter engine X Search requests", () => {
     expect(calls[0].tools).toEqual([
       expect.objectContaining({ id: "xai.x_search", args: {} }),
     ]);
+    expect(calls[0].providerOptions).toMatchObject({
+      xai: { reasoningEffort: "high" },
+    });
     const prompt = promptText(calls[0]);
     expect(prompt).toContain(
       'single user search for \\"firecrawl\\" that returns only 1 result',
@@ -199,11 +202,14 @@ describe("x-twitter engine X Search requests", () => {
         },
       }),
     ]);
+    expect(calls[0].providerOptions).toMatchObject({
+      xai: { reasoningEffort: "high" },
+    });
   });
 });
 
-// grok-4-1-fast-non-reasoning at $0.20 / $0.50 per 1M input / output tokens.
-const tokenCost = (3000 * 0.2 + 400 * 0.5) / 1_000_000;
+// grok-4.6 at $2 / $6 per 1M input / output tokens.
+const tokenCost = (3000 * 2 + 400 * 6) / 1_000_000;
 
 describe("x-twitter engine LLM telemetry", () => {
   const exporter = new InMemorySpanExporter();
@@ -260,7 +266,7 @@ describe("x-twitter engine LLM telemetry", () => {
       "ai.telemetry.metadata.feature": "x-twitter",
       "ai.telemetry.metadata.teamId": "team-test",
       "ai.telemetry.metadata.scrapeId": "019990c0-0000-7000-8000-000000000001",
-      "ai.model.id": "grok-4-1-fast-non-reasoning",
+      "ai.model.id": "grok-4.6",
       "ai.usage.promptTokens": 3000,
       "ai.usage.completionTokens": 400,
       "ai.usage.cachedInputTokens": 2000,
@@ -288,7 +294,7 @@ describe("x-twitter engine LLM telemetry", () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]).toMatchObject({
       type: "other",
-      model: "grok-4-1-fast-non-reasoning",
+      model: "grok-4.6",
       tokens: { input: 3000, output: 400 },
       metadata: {
         module: "scrapeURL",
@@ -359,7 +365,7 @@ describe("x-twitter engine LLM telemetry", () => {
       "ai.telemetry.metadata.feature": "x-twitter",
       "ai.telemetry.metadata.teamId": "team-test",
       "ai.telemetry.metadata.scrapeId": "019990c0-0000-7000-8000-000000000001",
-      "ai.model.id": "grok-4-1-fast-non-reasoning",
+      "ai.model.id": "grok-4.6",
       "ai.usage.promptTokens": 3000,
       "ai.usage.completionTokens": 400,
       "ai.usage.cachedInputTokens": 2000,

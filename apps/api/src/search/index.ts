@@ -3,6 +3,7 @@ import { config } from "../config";
 import { searxng_search } from "./searxng";
 import { fire_engine_search } from "./fireEngine";
 import { Logger } from "winston";
+import { UsOnlyUnavailableError } from "../scraper/scrapeURL/error";
 import { ddgSearch } from "./v2/ddgsearch";
 import { braveSearch } from "./v2/bravesearch";
 

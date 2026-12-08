@@ -35,18 +35,10 @@ x-common-env: &common-env
   REDIS_URL: ${REDIS_URL:-redis://redis:6379}
   REDIS_RATE_LIMIT_URL: ${REDIS_RATE_LIMIT_URL:-${REDIS_URL:-redis://redis:6379}}
   PLAYWRIGHT_MICROSERVICE_URL: ${PLAYWRIGHT_MICROSERVICE_URL:-http://playwright-service:3000/scrape}
-  POSTGRES_USER: ${POSTGRES_USER:-postgres}
-  POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-postgres}"
-  POSTGRES_DB: ${POSTGRES_DB:-postgres}
-  POSTGRES_HOST: ${POSTGRES_HOST:-nuq-postgres}
-  POSTGRES_PORT: ${POSTGRES_PORT:-5432}
   USE_DB_AUTHENTICATION: ${USE_DB_AUTHENTICATION:-false}
-  NUM_WORKERS_PER_QUEUE: ${NUM_WORKERS_PER_QUEUE:-1}
   CRAWL_CONCURRENT_REQUESTS: ${CRAWL_CONCURRENT_REQUESTS:-6}
   MAX_CONCURRENT_JOBS: ${MAX_CONCURRENT_JOBS:-4}
   BROWSER_POOL_SIZE: ${BROWSER_POOL_SIZE:-1}
-  NUQ_WORKER_COUNT: ${NUQ_WORKER_COUNT:-1}
-  HARNESS_SKIP_EXTRACT_WORKER: ${HARNESS_SKIP_EXTRACT_WORKER:-true}
   OPENAI_API_KEY: ${OPENAI_API_KEY}
   OPENAI_BASE_URL: ${OPENAI_BASE_URL}
   MODEL_NAME: ${MODEL_NAME}
@@ -67,19 +59,18 @@ x-common-env: &common-env
   ALLOW_LOCAL_WEBHOOKS: ${ALLOW_LOCAL_WEBHOOKS:-true}
   SELF_HOSTED_RATE_LIMIT_POINTS: ${SELF_HOSTED_RATE_LIMIT_POINTS:-50}
   SELF_HOSTED_RATE_LIMIT_DURATION: ${SELF_HOSTED_RATE_LIMIT_DURATION:-60}
-  # Colima/Clash: API outbound (OpenCode, DDG, fetch) must use the host proxy.
+  # Colima/Clash: API outbound (OpenCode, Brave/DDG, fetch) must use the host proxy.
   NODE_USE_ENV_PROXY: ${NODE_USE_ENV_PROXY:-1}
   HTTP_PROXY: ${HTTP_PROXY:-${PROXY_SERVER}}
   HTTPS_PROXY: ${HTTPS_PROXY:-${PROXY_SERVER}}
-  NO_PROXY: ${NO_PROXY:-localhost,127.0.0.1,redis,nuq-postgres,playwright-service,obscura,obscura-2,api}
+  NO_PROXY: ${NO_PROXY:-localhost,127.0.0.1,redis,playwright-service,obscura,obscura-2,api}
   SEARXNG_ENDPOINT: ${SEARXNG_ENDPOINT}
   SEARXNG_ENGINES: ${SEARXNG_ENGINES}
   SEARXNG_CATEGORIES: ${SEARXNG_CATEGORIES}
   # When set, Brave Search API replaces DuckDuckGo as the search backend.
   BRAVE_SEARCH_API_KEY: ${BRAVE_SEARCH_API_KEY:-}
-  # Set NUQ_BACKEND=fdb to run the queue on FoundationDB instead of Postgres
-  NUQ_BACKEND: ${NUQ_BACKEND}
-  FDB_CLUSTER_FILE: ${NUQ_BACKEND:+/var/fdb/fdb.cluster}
+  # Turns on the x-twitter scrape engine for profile and status URLs.
+  XAI_API_KEY: ${XAI_API_KEY:-}
 
 services:
   # Experimental: Playwright talks to Obscura over CDP. Chromium is not installed
@@ -97,19 +88,25 @@ services:
     environment:
       PORT: 3000
       BROWSER_ENGINE: ${BROWSER_ENGINE:-obscura}
-      OBSCURA_CDP_URLS: ${OBSCURA_CDP_URLS:-http://obscura:9222,http://obscura-2:9222}
+      # Claim up to this many scrapes at once. Each claim starts one Obscura
+      # container and removes it when that scrape finishes. Further requests
+      # wait in the in-process queue.
+      OBSCURA_MAX_INSTANCES: ${OBSCURA_MAX_INSTANCES:-5}
+      OBSCURA_IMAGE: ${OBSCURA_IMAGE:-h4ckf0r0day/obscura:latest}
+      OBSCURA_NETWORK: ${OBSCURA_NETWORK:-firecrawl_backend}
+      OBSCURA_MEMORY_MB: ${OBSCURA_MEMORY_MB:-200}
+      OBSCURA_CPUS: ${OBSCURA_CPUS:-0.5}
       PROXY_SERVER: ${PROXY_SERVER}
       PROXY_USERNAME: ${PROXY_USERNAME}
       PROXY_PASSWORD: ${PROXY_PASSWORD}
       ALLOW_LOCAL_WEBHOOKS: ${ALLOW_LOCAL_WEBHOOKS}
       BLOCK_MEDIA: ${BLOCK_MEDIA}
-      # Pages per browser instance. Obscura breaks page.content() on other pages
-      # in the same process whenever one page navigates, so keep this at 1 and
-      # scale with more Obscura instances; extra requests wait in the queue.
       MAX_CONCURRENT_PAGES: ${PLAYWRIGHT_MAX_CONCURRENT_PAGES:-1}
-    depends_on:
-      - obscura
-      - obscura-2
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    # Socket is root:991 (Colima). The process runs as node and needs this group.
+    group_add:
+      - "${DOCKER_GID:-991}"
     networks:
       - backend
     security_opt:
@@ -127,49 +124,12 @@ services:
         max-file: "3"
         compress: "true"
 
-  # Proxy is Clash on the host. --stealth is a global flag (fingerprint; TLS impersonation only if this image was built with the stealth feature).
-  obscura: &obscura-service
-    image: h4ckf0r0day/obscura:latest
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    command:
-      - --stealth
-      - serve
-      - --port
-      - "9222"
-      - --host
-      - "0.0.0.0"
-      - --proxy
-      - ${PROXY_SERVER:-http://host.docker.internal:7897}
-      # host.docker.internal is RFC1918; Obscura blocks it unless allowed.
-      - --allow-private-network
-    expose:
-      - "9222"
-    networks:
-      - backend
-    restart: unless-stopped
-    cpus: 0.5
-    # Measured ~80–110MiB under load; two instances stay near the old 450m budget.
-    mem_limit: 200m
-    memswap_limit: 200m
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
-        compress: "true"
-
-  obscura-2:
-    <<: *obscura-service
-
   api:
     <<: *common-service
     environment:
       <<: *common-env
       HOST: "0.0.0.0"
       PORT: ${INTERNAL_PORT:-3002}
-      WORKER_PORT: ${WORKER_PORT:-3005}
-      HARNESS_STARTUP_TIMEOUT_MS: ${HARNESS_STARTUP_TIMEOUT_MS:-120000}
       ENV: local
       NODE_OPTIONS: ${NODE_OPTIONS:---max-old-space-size=512}
       USE_GO_MARKDOWN_PARSER: ${USE_GO_MARKDOWN_PARSER:-true}
@@ -178,15 +138,13 @@ services:
         condition: service_started
       playwright-service:
         condition: service_started
-      nuq-postgres:
-        condition: service_started
     ports:
       - "${PORT:-3002}:${INTERNAL_PORT:-3002}"
-    command: node dist/src/harness.js --start-docker
-    # Sized for a 2-core / 4GiB host. Scrape/search/map/batch only (no extract).
+    # Run HTTP API directly (sync scrape/search/map only; no harness/queue workers or nuq-postgres).
+    command: node dist/src/index.js
     cpus: 1.0
-    mem_limit: 1536m
-    memswap_limit: 1536m
+    mem_limit: 768m
+    memswap_limit: 768m
 
   redis:
     image: redis:alpine
@@ -201,44 +159,6 @@ services:
       options:
         max-size: "5m"
         max-file: "2"
-        compress: "true"
-
-  nuq-postgres:
-    build:
-      context: apps/nuq-postgres
-      extra_hosts:
-        - "host.docker.internal:host-gateway"
-      args:
-        HTTP_PROXY: ${HTTP_PROXY:-http://host.docker.internal:7897}
-        HTTPS_PROXY: ${HTTPS_PROXY:-http://host.docker.internal:7897}
-        http_proxy: ${HTTP_PROXY:-http://host.docker.internal:7897}
-        https_proxy: ${HTTPS_PROXY:-http://host.docker.internal:7897}
-    environment:
-      POSTGRES_USER: ${POSTGRES_USER:-postgres}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
-      POSTGRES_DB: ${POSTGRES_DB:-postgres}
-    command:
-      - postgres
-      - -c
-      - shared_buffers=32MB
-      - -c
-      - work_mem=4MB
-      - -c
-      - maintenance_work_mem=32MB
-      - -c
-      - max_connections=40
-      - -c
-      - effective_cache_size=64MB
-    networks:
-      - backend
-    restart: unless-stopped
-    mem_limit: 192m
-    memswap_limit: 192m
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
         compress: "true"
 
 networks:

@@ -12,6 +12,13 @@ import UserAgent from 'user-agents';
 import { getError } from './helpers/get_error';
 import { Server } from 'proxy-chain';
 import { isInternalHost, ssrfPrepareRequest } from './helpers/ssrf';
+import {
+  assertDockerReachable,
+  listEphemeralObscura,
+  reapEphemeralObscura,
+  removeEphemeralObscura,
+  startEphemeralObscura,
+} from './obscura-docker';
 
 dotenv.config();
 
@@ -34,17 +41,13 @@ const PROXY_USERNAME = process.env.PROXY_USERNAME || null;
 const PROXY_PASSWORD = process.env.PROXY_PASSWORD || null;
 const BROWSER_ENGINE = (process.env.BROWSER_ENGINE || 'chromium').toLowerCase();
 const useObscura = BROWSER_ENGINE === 'obscura';
-const OBSCURA_CDP_URLS = (
-  process.env.OBSCURA_CDP_URLS ||
-  process.env.OBSCURA_CDP_URL ||
-  'http://127.0.0.1:9222'
-)
-  .split(',')
-  .map((url) => url.trim())
-  .filter(Boolean);
 const OBSCURA_CDP_RETRIES = Math.max(
   1,
   Number.parseInt(process.env.OBSCURA_CDP_RETRIES ?? '30', 10) || 30,
+);
+const OBSCURA_MAX_INSTANCES = Math.max(
+  1,
+  Number.parseInt(process.env.OBSCURA_MAX_INSTANCES ?? '5', 10) || 5,
 );
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -179,12 +182,16 @@ type BrowserSlot = {
   browser: Browser | null;
   connecting: Promise<Browser> | null;
   activePages: number;
+  /** Set when this slot owns a container started for one scrape. */
+  containerId?: string;
 };
 
-const browserSlots: BrowserSlot[] = (useObscura ? OBSCURA_CDP_URLS : [null]).map(
-  (endpoint) => ({ endpoint, browser: null, connecting: null, activePages: 0 }),
-);
-const totalPageSlots = browserSlots.length * MAX_CONCURRENT_PAGES;
+const browserSlots: BrowserSlot[] = useObscura
+  ? []
+  : [{ endpoint: null, browser: null, connecting: null, activePages: 0 }];
+const totalPageSlots = useObscura
+  ? OBSCURA_MAX_INSTANCES
+  : browserSlots.length * MAX_CONCURRENT_PAGES;
 const pageSemaphore = new Semaphore(totalPageSlots);
 let nextSlotIndex = 0;
 
@@ -299,6 +306,21 @@ const ensureBrowser = async (slot: BrowserSlot): Promise<Browser> => {
 /** Waits for a free page slot, preferring the least busy browser and rotating on ties. */
 const acquireBrowserSlot = async (): Promise<BrowserSlot> => {
   await pageSemaphore.acquire();
+  if (useObscura) {
+    try {
+      const created = await startEphemeralObscura();
+      return {
+        endpoint: created.endpoint,
+        browser: null,
+        connecting: null,
+        activePages: 1,
+        containerId: created.id,
+      };
+    } catch (error) {
+      pageSemaphore.release();
+      throw error;
+    }
+  }
   const start = nextSlotIndex % browserSlots.length;
   let chosen: BrowserSlot | undefined;
   for (let i = 0; i < browserSlots.length; i++) {
@@ -436,9 +458,12 @@ const createContext = async (
 };
 
 const shutdownBrowser = async () => {
-  await Promise.all(
-    browserSlots.map((slot) => slot.browser?.close().catch(() => {})),
-  );
+  await Promise.all([
+    ...browserSlots.map((slot) => slot.browser?.close().catch(() => {})),
+    ...listEphemeralObscura().map((instance) =>
+      removeEphemeralObscura(instance.id),
+    ),
+  ]);
 };
 
 const isValidUrl = (urlString: string): boolean => {
@@ -453,7 +478,7 @@ const isValidUrl = (urlString: string): boolean => {
 const scrapePage = async (
   page: Page,
   url: string,
-  waitUntil: 'load' | 'networkidle',
+  waitUntil: 'load' | 'domcontentloaded' | 'networkidle',
   waitAfterLoad: number,
   timeout: number,
   checkSelector: string | undefined,
@@ -516,11 +541,30 @@ const scrapePage = async (
     status,
     headers,
     contentType: ct,
+    url: landedUrl,
   };
 };
 
 app.get('/health', async (req: Request, res: Response) => {
   try {
+    if (useObscura) {
+      await assertDockerReachable();
+      res.status(200).json({
+        status: 'healthy',
+        mode: 'ephemeral-obscura',
+        maxConcurrentPages: totalPageSlots,
+        activePages: totalPageSlots - pageSemaphore.getAvailablePermits(),
+        queuedRequests: pageSemaphore.getQueueLength(),
+        browsers: listEphemeralObscura().map((instance) => ({
+          endpoint: instance.endpoint,
+          name: instance.name,
+          connected: true,
+          activePages: 1,
+        })),
+      });
+      return;
+    }
+
     const browsers = await Promise.all(browserSlots.map(ensureBrowser));
 
     // Opening a probe page on a busy Obscura instance breaks the page already
@@ -701,7 +745,7 @@ app.post('/scrape', async (req: Request, res: Response) => {
     const result = await scrapePage(
       page,
       url,
-      'load',
+      'domcontentloaded',
       wait_after_load,
       timeout,
       check_selector,
@@ -738,8 +782,16 @@ app.post('/scrape', async (req: Request, res: Response) => {
       .status(500)
       .json({ error: 'An error occurred while fetching the page.' });
   } finally {
-    await closeBrowserResources(slot, page, requestContext);
-    releaseBrowserSlot(slot);
+    if (slot.containerId) {
+      // The response is already sent. Stopping the container drops the page;
+      // waiting out page.close() would hold the claim slot for several seconds.
+      await removeEphemeralObscura(slot.containerId);
+      releaseBrowserSlot(slot);
+      void closeBrowserResources(slot, page, requestContext);
+    } else {
+      await closeBrowserResources(slot, page, requestContext);
+      releaseBrowserSlot(slot);
+    }
   }
 });
 
@@ -747,9 +799,16 @@ const start = async () => {
   ssrfProxyPort = await startSSRFProxy();
   console.log(
     `Browser engine: ${useObscura ? 'obscura' : 'chromium'}` +
-      (useObscura ? ` (${OBSCURA_CDP_URLS.join(', ')})` : '') +
-      `, ${MAX_CONCURRENT_PAGES} page(s) per browser`,
+      (useObscura
+        ? `, up to ${OBSCURA_MAX_INSTANCES} ephemeral instance(s)`
+        : `, ${MAX_CONCURRENT_PAGES} page(s) per browser`),
   );
+  if (useObscura) {
+    const reaped = await reapEphemeralObscura();
+    if (reaped > 0) {
+      console.log(`Reaped ${reaped} leftover ephemeral Obscura container(s)`);
+    }
+  }
   const started = await Promise.allSettled(browserSlots.map(ensureBrowser));
   for (const [i, result] of started.entries()) {
     if (result.status === 'rejected') {

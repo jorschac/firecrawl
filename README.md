@@ -957,25 +957,23 @@ To run locally, see the [Contributing Guide](https://github.com/firecrawl/firecr
 - 限流：`scrape` / `search` / `map` **合计**每 60 秒最多 50 次（Redis）。超限返回 HTTP 429，`error` 里写明规则和还要等几秒。`SELF_HOSTED_RATE_LIMIT_POINTS` / `SELF_HOSTED_RATE_LIMIT_DURATION` 可改。
 - 重启：所有容器 `restart: unless-stopped`（崩了会拉起；你手动 `docker compose stop` 后不会擅自回来）。本机 Docker 走 Colima，登录时由 LaunchAgent `com.firecrawl.colima` 执行一次 `colima start`；引擎起来后带 `unless-stopped` 的容器会跟着起来。出网仍依赖本机 Clash。
 
-容器内存上限合计 **2464 MiB**（api 1536 + playwright 288 + obscura×2 400 + redis 48 + postgres 192）。空闲 + 一次 scrape 实测约 **1.5 GiB**。
+容器内存上限合计 **1504 MiB**（api 768 + playwright 288 + obscura×2 400 + redis 48）。空闲 + 常规 scrape 实测约 **750 MiB**。
 
 ### 删了 / 关掉了什么
 
 
 | 项                                  | 做法                                                    | 原因                                     |
 | ---------------------------------- | ----------------------------------------------------- | -------------------------------------- |
-| FoundationDB + init                | 从 `docker-compose.yaml` 去掉；队列走 Postgres               | FDB 客户端库体积大、运行时吃内存，4GiB 扛不住            |
+| FoundationDB + init                | 从 `docker-compose.yaml` 去掉                           | FDB 客户端库体积大、运行时吃内存，4GiB 扛不住            |
 | RabbitMQ（含 management）             | 从 compose 去掉                                          | 主要为 extract 队列服务；无 extract-worker 后无必要 |
-| extract-worker                     | `HARNESS_SKIP_EXTRACT_WORKER=true`，harness 不拉起该进程     | 常驻 Node 进程，extract 本就不能在无云能力下完整工作      |
-| NuQ worker 默认 5 个                  | `NUQ_WORKER_COUNT=1`                                  | 每个 worker 都是独立 Node，内存线性涨              |
+| `nuq-postgres` + 全部异步队列 worker     | `api` 直接运行 `node dist/src/index.js`，去掉 `harness.js`、4 个队列 worker（`queue-worker`、`nuq-worker`、`nuq-prefetch`、`nuq-reconciler`）、`extract-worker` 和 `nuq-postgres` 容器 | 本机仅用同步 `scrape` / `search` / `map`（直通 `index.js`），不需要整站 `crawl` / 异步 `batch/scrape`，省下约 1.3 GiB 常驻内存 |
 | Playwright 镜像内 Chromium            | `INSTALL_CHROMIUM=false`                              | 改由 Obscura 提供浏览器；镜像更小、运行时少一份 Chrome    |
 | Playwright 1GiB tmpfs、host 映射 3000 | 去掉                                                    | tmpfs 直接占 RAM；3000 不必对外暴露              |
-| API / Playwright 默认大内存限额           | api 1536m、playwright 288m                             | 官方默认按 8G/4G 量级，4GiB 主机必 OOM            |
-| Node heap                          | `NODE_OPTIONS=--max-old-space-size=512`               | 限制 api 容器内多个 Node 进程的堆                 |
+| API / Playwright 默认大内存限额           | api 768m、playwright 288m、obscura×2 各 200m            | 官方默认按 8G/4G 量级，4GiB 主机必 OOM            |
+| Node heap                          | `NODE_OPTIONS=--max-old-space-size=512`               | 限制 `api` 进程的 V8 老生代堆上限                   |
 | Markdown 转换                        | `USE_GO_MARKDOWN_PARSER=true`；HTML 超过约 1.5MB 先截到上一个标签结束再转 | 转换走 Go 解析器，避免大页面在 V8 里建 DOM 把堆撑爆 |
-| 并发                                 | `MAX_CONCURRENT_JOBS=4`，`CRAWL_CONCURRENT_REQUESTS=6`，`PLAYWRIGHT_MAX_CONCURRENT_PAGES=1`，两个 Obscura 实例 | 同时最多 4 个作业；每个 Obscura 一次只开 1 个页面（同进程里跳转会让其他页面读不出 HTML）；两个实例可同时接两个 scrape |
+| 并发                                 | `MAX_CONCURRENT_JOBS=4`，`CRAWL_CONCURRENT_REQUESTS=6`，`PLAYWRIGHT_MAX_CONCURRENT_PAGES=1`，两个 Obscura 实例 | 每个 Obscura 一次只开 1 个页面（同进程里跳转会让其他页面读不出 HTML）；两个实例组成实例池并行接两个 scrape |
 | Redis 持久化 / 大缓存                    | `--maxmemory 32mb --save ""`                          | 本机不需要持久队列快照                            |
-| Postgres 默认缓冲                      | `shared_buffers=32MB`，`max_connections=40`            | 给 api/浏览器让内存                           |
 
 
 
@@ -985,12 +983,11 @@ To run locally, see the [Contributing Guide](https://github.com/firecrawl/firecr
 
 | 项                                          | 作用                                                                                        |
 | ------------------------------------------ | ----------------------------------------------------------------------------------------- |
-| `api` harness                              | 对外 HTTP；容器内仍起 `api` + `queue-worker` + `nuq-worker-0` + `nuq-prefetch` + `nuq-reconciler` |
-| Redis                                      | 限流账本（自托管 scrape/search/map 合计 60 秒 50 次）、crawl 会话、并发键等短状态；extract 本身已关 |
-| `nuq-postgres`                             | scrape / crawl / batch 的 NuQ 队列后端                                                         |
-| `playwright-service`                       | 把抓取请求转到浏览器引擎                                                                              |
-| `obscura` / `obscura-2` sidecar            | 两个独立 CDP 浏览器，Playwright 按空闲轮询分配；经 Clash 出网；`--allow-private-network` 才能连 RFC1918 的宿主机代理 |
-| scrape / search / map / batch / crawl 代码路径 | 自托管能跑的核心抓取链路                                                                              |
+| `api`（单进程 `node dist/src/index.js`） | 对外 HTTP API，直通处理同步 `scrape` / `search` / `map`                                            |
+| Redis                                | 限流账本（自托管 scrape/search/map 合计 60 秒 50 次）、并发锁等短状态                                         |
+| `playwright-service`                 | 浏览器调度代理，管理 2 个 Obscura 实例池（每实例 1 页，关闭超 5 秒自动释放槽位防卡死）                                 |
+| `obscura` / `obscura-2` sidecar      | 两个独立 CDP 浏览器（开启 `--stealth`），经 Clash 出网；`--allow-private-network` 才能连 RFC1918 的宿主机代理     |
+| scrape / search / map 代码路径           | 自托管同步抓取与搜索核心链路                                                                            |
 | Clash 出网                                   | `PROXY_SERVER` + `HTTP(S)_PROXY` + `NODE_USE_ENV_PROXY=1`；构建镜像同样走代理                       |
 | OpenAI 兼容 LLM 配置                           | `OPENAI_BASE_URL` + `MODEL_NAME`（给仍走 chat completions 的路径用；**不是** Agent）                  |
 
@@ -1001,11 +998,10 @@ To run locally, see the [Contributing Guide](https://github.com/firecrawl/firecr
 
 **因本仓库裁剪（4GiB）造成：**
 
-- `**POST /v2/extract**`：没有 extract-worker，也没有 RabbitMQ。请求可能入队或报错，**不会跑完**。
-- **并发 / 吞吐**：同时只能稳跑约 1 个 scrape 作业；大批量 crawl 会很慢，还可能把 api 堆顶满。
+- `**POST /v2/crawl**`、`**POST /v2/batch/scrape**`、`**POST /v2/extract**`：已裁掉全部后台队列 worker、`nuq-postgres` 与 RabbitMQ，异步队列作业不再消费。
 - **无 Chromium 回退**：Obscura 挂了就不能用 Playwright 引擎；fetch 引擎仍在，但 JS 站点会空。
-- **无 FDB**：不能切 `NUQ_BACKEND=fdb`。
-- **无 Redis 持久化**：重启丢限流/短状态，队列在 Postgres 里。
+- **无 FDB / Postgres**：无持久队列后端。
+- **无 Redis 持久化**：重启丢限流/短状态。
 
 **因没有 Firecrawl Cloud / fire-engine / 云托管账户（开源自托管本来就没有）：**
 
@@ -1030,10 +1026,10 @@ To run locally, see the [Contributing Guide](https://github.com/firecrawl/firecr
 | ------------------------------------ | -------- | ------------------------------------------------------------ |
 | Health `GET /v0/health/readiness`    | 通        | `{"status":"ok"}`                                            |
 | Scrape `POST /v2/scrape`             | 通        | `example.com`、`https://opencode.ai/docs/go/`（约 12k markdown） |
-| Search `POST /v2/search`             | 通        | 「北京未来 7 天天气预报」，DDG 回退，5 条                                    |
-| Map `POST /v2/map`                   | 接口通、结果常空 | `https://open-sandbox.ai/` → `links: []`                     |
-| Batch scrape `POST /v2/batch/scrape` | 通        | 首页 200，需再 poll status                                        |
-| Crawl `POST /v2/crawl`               | 链路保留     | 与 batch 共用 queue-worker；本轮未做整站遍历                             |
+| Search `POST /v2/search`             | 通        | Brave Search API（配了 `BRAVE_SEARCH_API_KEY`），留空回退 DDG         |
+| Map `POST /v2/map`                   | 通        | 依赖站点的 sitemap 与链接提取                                        |
+| Batch scrape `POST /v2/batch/scrape` | 不通       | 已裁掉后台队列 worker 与 `nuq-postgres`                             |
+| Crawl `POST /v2/crawl`               | 不通       | 已裁掉后台队列 worker 与 `nuq-postgres`                             |
 | Agent `POST /v2/agent`               | 不通       | 无云端 Extract v3                                               |
 | Extract `POST /v2/extract`           | 不通       | 已关 worker + 无 RabbitMQ                                       |
 | Screenshot / actions / interact      | 不通       | 无 fire-engine                                                |

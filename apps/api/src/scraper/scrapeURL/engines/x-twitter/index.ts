@@ -25,7 +25,8 @@ import {
 
 export { isXTwitterUrl };
 
-const XAI_RESPONSES_MODEL = "grok-4-1-fast-non-reasoning";
+const XAI_RESPONSES_MODEL = "grok-4.6";
+const XAI_REASONING_EFFORT = "high" as const;
 
 function xTwitterTelemetry(functionId: string, meta: Meta) {
   return {
@@ -267,6 +268,8 @@ export async function scrapeURLWithXTwitter(
   meta.logger.info("Fetching X/Twitter data through Grok", {
     kind: xUrl.kind,
     url: xUrl.normalizedUrl,
+    model: XAI_RESPONSES_MODEL,
+    reasoningEffort: XAI_REASONING_EFFORT,
   });
 
   const markdown =
@@ -462,6 +465,9 @@ async function fetchProfile(
   const result = await generateText({
     model: withUsageTelemetry(xai.responses(XAI_RESPONSES_MODEL)),
     maxOutputTokens: 20000,
+    providerOptions: {
+      xai: { reasoningEffort: XAI_REASONING_EFFORT },
+    },
     tools: {
       x_search: xai.tools.xSearch(),
     } as any,
@@ -520,6 +526,9 @@ async function fetchPost(
   const result = await generateText({
     model: withUsageTelemetry(xai.responses(XAI_RESPONSES_MODEL)),
     maxOutputTokens: 20000,
+    providerOptions: {
+      xai: { reasoningEffort: XAI_REASONING_EFFORT },
+    },
     tools: {
       x_search: xai.tools.xSearch(toolsOptions),
     } as any,
